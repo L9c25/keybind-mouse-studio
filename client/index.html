@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keybind &amp; Mouse Studio</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="app" class="app-shell">
+        <!-- Top Navigation -->
+        <header class="topbar">
+            <div class="tabs" role="tablist">
+                <button class="tab-btn active" data-tab="keybinds" role="tab" aria-selected="true">
+                    <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="5" width="20" height="14" rx="2.5"></rect>
+                        <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path>
+                    </svg>
+                    <span>Keybinds</span>
+                </button>
+                <button class="tab-btn" data-tab="mouse" role="tab" aria-selected="false">
+                    <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="6" y="3" width="12" height="18" rx="6"></rect>
+                        <path d="M12 7v4"></path>
+                    </svg>
+                    <span>Mouse</span>
+                </button>
+            </div>
+            <button id="btn-settings" class="icon-btn" title="Settings">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+            </button>
+        </header>
+
+        <!-- Auto-Update Banner (shown only when a newer GitHub Release exists) -->
+        <div id="update-banner" class="update-banner hidden">
+            <span id="update-banner-text" class="update-banner-text">Update available</span>
+            <div class="update-banner-actions">
+                <button id="btn-update-now" class="update-now-btn" type="button">Update</button>
+                <button id="btn-dismiss-update" class="update-dismiss-btn" type="button" title="Dismiss">&times;</button>
+            </div>
+        </div>
+
+        <!-- Collapsible Settings Drawer -->
+        <section id="settings-drawer" class="settings-drawer hidden">
+            <div class="settings-grid">
+                <label class="setting-row">
+                    <span>Key Scale</span>
+                    <div class="range-wrap">
+                        <input id="opt-key-scale" type="range" min="35" max="150" step="5" value="100">
+                        <span id="val-key-scale" class="range-val">100%</span>
+                    </div>
+                </label>
+                <label class="setting-row">
+                    <span>Mouse Scale</span>
+                    <div class="range-wrap">
+                        <input id="opt-mouse-scale" type="range" min="20" max="100" step="5" value="45">
+                        <span id="val-mouse-scale" class="range-val">45%</span>
+                    </div>
+                </label>
+                <label class="setting-row">
+                    <span>Zoom Out Speed</span>
+                    <div class="range-wrap">
+                        <input id="opt-press-frames" type="range" min="4" max="24" step="1" value="10">
+                        <span id="val-press-frames" class="range-val">10f</span>
+                    </div>
+                </label>
+                <label class="setting-row">
+                    <span>Zoom Out (%)</span>
+                    <div class="range-wrap">
+                        <input id="opt-depth" type="range" min="55" max="92" step="1" value="75">
+                        <span id="val-depth" class="range-val">75%</span>
+                    </div>
+                </label>
+            </div>
+            <div class="settings-footer">
+                <div class="version-bar">
+                    <span id="app-version-label" class="version-tag">v1.0.0</span>
+                    <button id="btn-check-update" class="mini-ghost-btn" type="button">Check for updates</button>
+                </div>
+                <button id="btn-reset-settings" class="text-btn">Reset defaults</button>
+            </div>
+        </section>
+
+        <!-- Main Scrollable Content -->
+        <main class="content">
+            <!-- ==================== TAB 1: KEYBINDS ==================== -->
+            <section id="panel-keybinds" class="panel active">
+                <!-- Listen Hero -->
+                <div class="card listen-card" id="listen-card">
+                    <button id="btn-listen" class="listen-btn" type="button">
+                        <div class="listen-pulse"></div>
+                        <div class="keycap-stage">
+                            <div id="preview-keycap" class="keycap-visual normal">
+                                <span id="preview-keycap-text">W</span>
+                            </div>
+                        </div>
+                        <div class="listen-meta">
+                            <div id="listen-title" class="listen-title">Listen Keyboard</div>
+                            <div id="listen-sub" class="listen-sub">Click and press any key</div>
+                        </div>
+                    </button>
+                    <input id="key-trap" type="text" class="sr-only" autocomplete="off" tabindex="-1" aria-hidden="true">
+
+                    <!-- Mode Pills -->
+                    <div class="pill-bar">
+                        <button id="tog-continuous" class="pill" type="button" title="Keep listening to insert multiple keys in a row">
+                            <span class="dot"></span>Sequence
+                        </button>
+                        <button id="tog-autopress" class="pill" type="button" title="Automatically apply Dark + Zoom Out when inserting a key">
+                            <span class="dot"></span>Auto-Press
+                        </button>
+                        <button id="tog-row" class="pill active" type="button" title="Automatically place multiple keys side by side">
+                            <span class="dot"></span>Side by Side
+                        </button>
+                        <button id="tog-sfx" class="pill" type="button" title="Alternate between Click 1 &amp; Click 2 SFX on press">
+                            <span class="dot"></span>SFX
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Timeline Animation Controls -->
+                <div class="card">
+                    <div class="section-head">
+                        <span class="section-title">PLAYHEAD ANIMATION</span>
+                        <button id="btn-clear-anim" class="mini-ghost-btn" title="Remove press keyframes from selected key">Clear</button>
+                    </div>
+
+                    <div class="action-stack">
+                        <button id="btn-press" class="action-btn primary" type="button">
+                            <span class="action-ico">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 3v12"></path>
+                                    <path d="M7 10l5 5 5-5"></path>
+                                    <path d="M5 19h14"></path>
+                                </svg>
+                            </span>
+                            <span class="action-copy">
+                                <strong>Press (Dark + Zoom Out)</strong>
+                                <small>Triggers Dark layer &amp; zoom out at playhead</small>
+                            </span>
+                        </button>
+
+                        <button id="btn-extend" class="action-btn accent" type="button">
+                            <span class="action-ico">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 12h16"></path>
+                                    <path d="M15 7l5 5-5 5"></path>
+                                    <path d="M4 6v12"></path>
+                                </svg>
+                            </span>
+                            <span class="action-copy">
+                                <strong>Extend Held Key</strong>
+                                <small>Holds pressed state up to current playhead</small>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Quick Keys & Custom Input -->
+                <div class="card">
+                    <div class="section-head">
+                        <span class="section-title">QUICK KEYS</span>
+                        <span class="section-hint">1 click</span>
+                    </div>
+                    <div class="quick-grid">
+                        <button class="qkey wide" data-label="CTRL" data-type="wide">CTRL</button>
+                        <button class="qkey wide" data-label="SHIFT" data-type="wide">SHIFT</button>
+                        <button class="qkey wide" data-label="TAB" data-type="wide">TAB</button>
+                        <button class="qkey wide" data-label="ALT" data-type="wide">ALT</button>
+                        <button class="qkey wide" data-label="ESC" data-type="wide">ESC</button>
+                        <button class="qkey wide" data-label="ENTER" data-type="wide">ENTER</button>
+                        <button class="qkey space" data-label="SPACEBAR" data-type="space">SPACEBAR</button>
+                    </div>
+
+                    <div id="recent-wrap" class="recent-wrap hidden">
+                        <div class="mini-label">Recent</div>
+                        <div id="recent-keys" class="recent-row"></div>
+                    </div>
+
+                    <form id="custom-form" class="custom-form">
+                        <input id="custom-input" type="text" maxlength="14" placeholder="Custom key (e.g. M4, F1)...">
+                        <select id="custom-size" title="Keycap size">
+                            <option value="auto">Auto</option>
+                            <option value="normal">Normal</option>
+                            <option value="wide">Wide</option>
+                            <option value="space">Space</option>
+                        </select>
+                        <button type="submit" class="custom-add-btn" title="Insert key">+</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 2: MOUSE ==================== -->
+            <section id="panel-mouse" class="panel">
+                <div class="card">
+                    <div class="section-head">
+                        <span class="section-title">IMPORT MOUSE (1 CLICK)</span>
+                        <span class="section-hint">At playhead</span>
+                    </div>
+
+                    <div class="mouse-grid">
+                        <!-- Left Click (Pink) -->
+                        <button class="mouse-card pink" data-mouse="left" type="button">
+                            <svg class="mouse-svg" viewBox="0 0 64 84" fill="none">
+                                <rect x="10" y="6" width="44" height="72" rx="22" fill="#2B302C" stroke="#535D54" stroke-width="2.5"/>
+                                <path d="M12 28C12 16 20 8 31 8V36H12V28Z" fill="#EC4899"/>
+                                <path d="M33 8C44 8 52 16 52 28V36H33V8Z" fill="#EFE8D8" fill-opacity="0.9"/>
+                                <rect x="29" y="15" width="6" height="14" rx="3" fill="#232824"/>
+                                <path d="M5 10L11 16M2 20H10M8 4L14 11" stroke="#EC4899" stroke-width="2.4" stroke-linecap="round"/>
+                            </svg>
+                            <span class="mouse-label">Left Click</span>
+                            <span class="mouse-tag">LMB</span>
+                        </button>
+
+                        <!-- Right Click (Blue) -->
+                        <button class="mouse-card blue" data-mouse="right" type="button">
+                            <svg class="mouse-svg" viewBox="0 0 64 84" fill="none">
+                                <rect x="10" y="6" width="44" height="72" rx="22" fill="#2B302C" stroke="#535D54" stroke-width="2.5"/>
+                                <path d="M12 28C12 16 20 8 31 8V36H12V28Z" fill="#EFE8D8" fill-opacity="0.9"/>
+                                <path d="M33 8C44 8 52 16 52 28V36H33V8Z" fill="#3B82F6"/>
+                                <rect x="29" y="15" width="6" height="14" rx="3" fill="#232824"/>
+                                <path d="M59 10L53 16M62 20H54M56 4L50 11" stroke="#3B82F6" stroke-width="2.4" stroke-linecap="round"/>
+                            </svg>
+                            <span class="mouse-label">Right Click</span>
+                            <span class="mouse-tag">RMB</span>
+                        </button>
+
+                        <!-- Wheel Click (Green) -->
+                        <button class="mouse-card green" data-mouse="wheel" type="button">
+                            <svg class="mouse-svg" viewBox="0 0 64 84" fill="none">
+                                <rect x="10" y="6" width="44" height="72" rx="22" fill="#2B302C" stroke="#535D54" stroke-width="2.5"/>
+                                <path d="M12 28C12 16 20 8 31 8V36H12V28Z" fill="#EFE8D8" fill-opacity="0.9"/>
+                                <path d="M33 8C44 8 52 16 52 28V36H33V8Z" fill="#EFE8D8" fill-opacity="0.9"/>
+                                <rect x="28" y="14" width="8" height="16" rx="4" fill="#22C55E"/>
+                                <path d="M32 3V8M21 7L25 11M43 7L39 11" stroke="#22C55E" stroke-width="2.4" stroke-linecap="round"/>
+                            </svg>
+                            <span class="mouse-label">Wheel Click</span>
+                            <span class="mouse-tag">MMB</span>
+                        </button>
+
+                        <!-- Scroll Full (Orange) -->
+                        <button class="mouse-card orange" data-mouse="scroll" type="button">
+                            <svg class="mouse-svg" viewBox="0 0 64 84" fill="none">
+                                <rect x="10" y="10" width="44" height="64" rx="22" fill="#2B302C" stroke="#535D54" stroke-width="2.5"/>
+                                <path d="M12 31C12 20 20 12 31 12V37H12V31Z" fill="#EFE8D8" fill-opacity="0.9"/>
+                                <path d="M33 12C44 12 52 20 52 31V37H33V12Z" fill="#EFE8D8" fill-opacity="0.9"/>
+                                <rect x="28.5" y="17" width="7" height="14" rx="3.5" fill="#F97316"/>
+                                <path d="M26 7L32 2L38 7M26 77L32 82L38 77" stroke="#F97316" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span class="mouse-label">Scroll</span>
+                            <span class="mouse-tag">Up + Down</span>
+                        </button>
+                    </div>
+
+                    <!-- Bonus Single-Direction Scroll -->
+                    <div class="scroll-split">
+                        <button class="split-btn" data-mouse="scroll_up" type="button">↑ Scroll Up Only</button>
+                        <button class="split-btn" data-mouse="scroll_down" type="button">↓ Scroll Down Only</button>
+                    </div>
+                </div>
+
+                <!-- Mouse Timeline Controls -->
+                <div class="card">
+                    <div class="section-head">
+                        <span class="section-title">PLAYHEAD CONTROLS</span>
+                        <span class="section-hint">Selected layer</span>
+                    </div>
+                    <div class="action-stack">
+                        <button id="btn-mouse-repeat" class="action-btn primary" type="button">
+                            <span class="action-ico">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="23 4 23 10 17 10"></polyline>
+                                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                                </svg>
+                            </span>
+                            <span class="action-copy">
+                                <strong>Repeat Click / Scroll</strong>
+                                <small>Triggers another animation at playhead</small>
+                            </span>
+                        </button>
+                        <button id="btn-mouse-extend" class="action-btn accent" type="button">
+                            <span class="action-ico">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 12h16"></path>
+                                    <path d="M15 7l5 5-5 5"></path>
+                                    <path d="M4 6v12"></path>
+                                </svg>
+                            </span>
+                            <span class="action-copy">
+                                <strong>Extend Click Hold</strong>
+                                <small>Holds Left/Right Click up to playhead</small>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Status Footer -->
+        <footer id="statusbar" class="statusbar">
+            <span id="status-dot" class="status-dot"></span>
+            <span id="status-text" class="status-text">Ready</span>
+        </footer>
+    </div>
+
+    <script src="CSInterface.js"></script>
+    <script src="app.js"></script>
+    <script src="updater.js"></script>
+</body>
+</html>

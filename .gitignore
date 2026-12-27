@@ -1,0 +1,9 @@
+# Large PSD source files (>100 MB) are shipped inside GitHub Release ZIPs
+assets/*.psd
+
+# Built release archives & temp folders
+dist/
+*.zip
+*.log
+.DS_Store
+Thumbs.db
