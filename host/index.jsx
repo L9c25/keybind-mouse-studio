@@ -461,19 +461,25 @@ var KMS = (function () {
             ensureCompDuration(darkLayer.source, Math.max(comp.duration + 10, t + pressDur + 10));
             darkLayer.enabled = true;
             darkLayer.comment = "KB_PRESSED";
-            if (darkLayer.startTime > t) darkLayer.startTime = 0;
+            darkLayer.startTime = t;
             darkLayer.inPoint = t;
             darkLayer.outPoint = t + pressDur;
         }
 
-        // Ensure lightLayer covers the full animation
+        // Ensure lightLayer covers the full animation without shifting existing keyframes
+        var scProp = lightLayer.property("ADBE Transform Group").property("ADBE Scale");
         ensureCompDuration(lightLayer.source, Math.max(comp.duration + 10, t + pressDur * 2 + 10));
-        if (lightLayer.startTime > t) lightLayer.startTime = t;
-        if (lightLayer.inPoint > t) lightLayer.inPoint = t;
-        if (lightLayer.outPoint < t + pressDur * 2) lightLayer.outPoint = Math.max(comp.duration, t + pressDur * 2 + 1);
+        if (lightLayer.startTime > t && scProp.numKeys === 0) {
+            lightLayer.startTime = t;
+        }
+        if (lightLayer.inPoint > t && lightLayer.startTime <= t) {
+            lightLayer.inPoint = t;
+        }
+        if (lightLayer.outPoint < t + pressDur * 2) {
+            lightLayer.outPoint = Math.max(comp.duration, t + pressDur * 2 + 1);
+        }
 
         // Apply 3-keyframe Scale zoom-out animation: base -> base*depth -> base
-        var scProp = lightLayer.property("ADBE Transform Group").property("ADBE Scale");
         var baseScale = getRestingScale(lightLayer);
         var pressedScale = [baseScale[0] * depthFactor, baseScale[1] * depthFactor];
         if (baseScale.length >= 3) pressedScale.push(baseScale[2]);
@@ -537,12 +543,17 @@ var KMS = (function () {
         if (preset === "left") {
             var fxCompL = findCompAnywhere("Left Click | Click FX");
             if (!fxCompL) return null;
+            ensureCompDuration(fxCompL, Math.max(comp.duration + 10, 600));
             var fxL = comp.layers.add(fxCompL);
             fxL.name = "Left Click - Click FX";
             fxL.moveBefore(mouseLayer);
             fxL.collapseTransformation = true;
             fxL.label = 13;
             fxL.parent = mouseLayer;
+            // Set startTime / inPoint / outPoint BEFORE setting keyframes!
+            fxL.startTime = t;
+            fxL.inPoint = t;
+            fxL.outPoint = t + 11 * f;
             var trL = fxL.property("ADBE Transform Group");
             trL.property("ADBE Anchor Point").setValue([1799.12, 901.84]);
             trL.property("ADBE Position").setValue([1659.76, 901.85]);
@@ -552,20 +563,22 @@ var KMS = (function () {
             var opL = trL.property("ADBE Opacity");
             opL.setValueAtTime(t, 100);
             opL.setValueAtTime(t + 10 * f, 0);
-            fxL.startTime = t;
-            fxL.inPoint = t;
-            fxL.outPoint = t + 11 * f;
             return fxL;
         }
         if (preset === "right") {
             var fxCompR = findCompAnywhere("Right Click | Click FX");
             if (!fxCompR) return null;
+            ensureCompDuration(fxCompR, Math.max(comp.duration + 10, 600));
             var fxR = comp.layers.add(fxCompR);
             fxR.name = "Right Click - Click FX";
             fxR.moveBefore(mouseLayer);
             fxR.collapseTransformation = true;
             fxR.label = 8;
             fxR.parent = mouseLayer;
+            // Set startTime / inPoint / outPoint BEFORE setting keyframes!
+            fxR.startTime = t;
+            fxR.inPoint = t;
+            fxR.outPoint = t + 11 * f;
             var trR = fxR.property("ADBE Transform Group");
             trR.property("ADBE Anchor Point").setValue([1462.00, 879.01]);
             trR.property("ADBE Position").setValue([1806.30, 879.01]);
@@ -575,20 +588,22 @@ var KMS = (function () {
             var opR = trR.property("ADBE Opacity");
             opR.setValueAtTime(t, 100);
             opR.setValueAtTime(t + 10 * f, 0);
-            fxR.startTime = t;
-            fxR.inPoint = t;
-            fxR.outPoint = t + 11 * f;
             return fxR;
         }
         if (preset === "wheel") {
             var fxCompW = findCompAnywhere("Wheel Click | Click FX");
             if (!fxCompW) return null;
+            ensureCompDuration(fxCompW, Math.max(comp.duration + 10, 600));
             var fxW = comp.layers.add(fxCompW);
             fxW.name = "Wheel Click - Click FX";
             fxW.moveBefore(mouseLayer);
             fxW.collapseTransformation = true;
             fxW.label = 9;
             fxW.parent = mouseLayer;
+            // Set startTime / inPoint / outPoint BEFORE setting keyframes!
+            fxW.startTime = t;
+            fxW.inPoint = t;
+            fxW.outPoint = t + 10 * f;
             var trW = fxW.property("ADBE Transform Group");
             trW.property("ADBE Anchor Point").setValue([1046.96, 923.03]);
             trW.property("ADBE Position").setValue([1046.96, 923.03]);
@@ -598,9 +613,6 @@ var KMS = (function () {
             var opW = trW.property("ADBE Opacity");
             opW.setValueAtTime(t, 100);
             opW.setValueAtTime(t + 9 * f, 0);
-            fxW.startTime = t;
-            fxW.inPoint = t;
-            fxW.outPoint = t + 10 * f;
             return fxW;
         }
         return null;
@@ -610,37 +622,39 @@ var KMS = (function () {
         if (preset === "left") {
             var pCompL = findCompAnywhere("Left Click | Pressed");
             if (!pCompL) return null;
+            ensureCompDuration(pCompL, Math.max(comp.duration + 10, 600));
             var pL = comp.layers.add(pCompL);
             pL.name = "Left Click - Pressed";
             pL.moveBefore(mouseLayer);
             pL.collapseTransformation = true;
             pL.label = 13;
             pL.parent = mouseLayer;
+            pL.startTime = t;
+            pL.inPoint = t;
+            pL.outPoint = t + dur;
             var trL = pL.property("ADBE Transform Group");
             trL.property("ADBE Anchor Point").setValue([1739.94, 1015.61]);
             trL.property("ADBE Position").setValue([1739.94, 1015.61]);
             trL.property("ADBE Scale").setValue([100, 100]);
-            pL.startTime = mouseLayer.startTime;
-            pL.inPoint = t;
-            pL.outPoint = t + dur;
             return pL;
         }
         if (preset === "right") {
             var pCompR = findCompAnywhere("Right Click | Pressed");
             if (!pCompR) return null;
+            ensureCompDuration(pCompR, Math.max(comp.duration + 10, 600));
             var pR = comp.layers.add(pCompR);
             pR.name = "Right Click - Pressed";
             pR.moveBefore(mouseLayer);
             pR.collapseTransformation = true;
             pR.label = 8;
             pR.parent = mouseLayer;
+            pR.startTime = t;
+            pR.inPoint = t;
+            pR.outPoint = t + dur;
             var trR = pR.property("ADBE Transform Group");
             trR.property("ADBE Anchor Point").setValue([1390.01, 1019.48]);
             trR.property("ADBE Position").setValue([1734.31, 1019.48]);
             trR.property("ADBE Scale").setValue([100, 100]);
-            pR.startTime = mouseLayer.startTime;
-            pR.inPoint = t;
-            pR.outPoint = t + dur;
             return pR;
         }
         return null;
@@ -650,12 +664,17 @@ var KMS = (function () {
         var f = 1.0 / 60.0;
         var aComp = findCompAnywhere("Scroll | Arrows 2");
         if (!aComp) return null;
+        ensureCompDuration(aComp, Math.max(comp.duration + 10, 600));
         var lay = comp.layers.add(aComp);
         lay.name = (direction === "up") ? "Scroll - Arrows Up" : "Scroll - Arrows Down";
         lay.moveBefore(mouseLayer);
         lay.collapseTransformation = true;
         lay.label = 11;
         lay.parent = mouseLayer;
+        // Set startTime / inPoint / outPoint BEFORE setting keyframes!
+        lay.startTime = t;
+        lay.inPoint = t;
+        lay.outPoint = t + 24 * f;
         var tr = lay.property("ADBE Transform Group");
         tr.property("ADBE Anchor Point").setValue([1235.50, 724.50]);
         var pos = tr.property("ADBE Position");
@@ -671,9 +690,6 @@ var KMS = (function () {
         }
         op.setValueAtTime(t, 100);
         op.setValueAtTime(t + 24 * f, 0);
-        lay.startTime = t;
-        lay.inPoint = t;
-        lay.outPoint = t + 24 * f;
         return lay;
     }
 
@@ -690,6 +706,10 @@ var KMS = (function () {
             var pressedScale = [baseScale[0] * 0.70, baseScale[1] * 0.70];
             if (baseScale.length >= 3) pressedScale.push(baseScale[2]);
 
+            if (mouseLayer.outPoint < t + 21 * f) {
+                ensureCompDuration(mouseLayer.source, Math.max(comp.duration + 10, t + 10));
+                mouseLayer.outPoint = Math.max(comp.duration, t + 21 * f + 0.5);
+            }
             var scProp = mouseLayer.property("ADBE Transform Group").property("ADBE Scale");
             var t1 = t;
             var t2 = t + 10 * f;
