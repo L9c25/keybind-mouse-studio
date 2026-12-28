@@ -1,4 +1,4 @@
-﻿# Builds full installer ZIP + lightweight auto-update ZIP and publishes a GitHub Release.
+# Builds full installer ZIP + lightweight auto-update ZIP and publishes a GitHub Release.
 # Usage:
 #   1. Bump "version" in version.json (and CSXS/manifest.xml)
 #   2. Run: .\release.ps1

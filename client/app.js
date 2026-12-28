@@ -142,7 +142,10 @@
     function initExtensionPath() {
         try {
             var extPath = csInterface.getSystemPath(SystemPath.EXTENSION);
-            var norm = String(extPath || "").replace(/\\/g, "/");
+            var norm = String(extPath || "");
+            if (norm.indexOf("file:///") === 0) norm = norm.slice(8);
+            try { norm = decodeURIComponent(norm); } catch (eDec) {}
+            norm = norm.replace(/\\/g, "/").replace(/\/+$/, "");
             // Re-evaluate host/index.jsx so live auto-updates take effect immediately on panel reload
             csInterface.evalScript('$.evalFile("' + escJS(norm + "/host/index.jsx") + '"); KMS.setExtensionPath("' + escJS(norm) + '");');
         } catch (e) {}

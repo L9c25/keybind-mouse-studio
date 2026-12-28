@@ -1,23 +1,22 @@
 // Keybind & Mouse Studio - After Effects ExtendScript Host Engine (ES3 Safe)
-// Compatible with After Effects CC 2020 - 2027+
+// 100% Portable: Self-discovers extension install folder and builds all Keybind & Mouse
+// layers directly from local PNG & WAV assets (zero .aep template path dependencies).
 
 var KMS = (function () {
     var EXTENSION_PATH = "";
 
     var ROOT_FOLDER_NAME = "_KeybindStudio";
-    var TPL_FOLDER_NAME = "Templates";
+    var ASSETS_FOLDER_NAME = "Assets";
     var KEYS_FOLDER_NAME = "Keys";
-    var MOUSE_FOLDER_NAME = "Mouse";
     var SFX_FOLDER_NAME = "SFX";
+
     var SFX_FILES = ["Key_Click_1.wav", "Key_Click_2.wav"];
     var sfxToggleIndex = 0;
 
     var KEY_SPECS = {
         normal: {
-            tplLight: "TPL - Normal",
-            tplDark: "TPL - Normal Dark",
-            fallbackLight: "Keybind - W",
-            fallbackDark: "Keybind - W Dark",
+            pngLight: "kb_normal_light.png",
+            pngDark: "kb_normal_dark.png",
             lightAnchor: [1248.51, 424.00],
             darkAnchor: [1248.75, 645.50],
             darkLocalPos: [1248.61, 424.50],
@@ -27,10 +26,8 @@ var KMS = (function () {
             approxWidth: 240
         },
         wide: {
-            tplLight: "TPL - Wide",
-            tplDark: "TPL - Wide Dark",
-            fallbackLight: "Keybind - Shift",
-            fallbackDark: "Keybind - Shift Dark",
+            pngLight: "kb_wide_light.png",
+            pngDark: "kb_wide_dark.png",
             lightAnchor: [2031.25, 422.00],
             darkAnchor: [2031.00, 643.00],
             darkLocalPos: [2031.00, 422.00],
@@ -40,10 +37,8 @@ var KMS = (function () {
             approxWidth: 360
         },
         space: {
-            tplLight: "TPL - Space",
-            tplDark: "TPL - Space Dark",
-            fallbackLight: "Keybind - Space",
-            fallbackDark: "Keybind - Space Dark",
+            pngLight: "kb_space_light.png",
+            pngDark: "kb_space_dark.png",
             lightAnchor: [989.25, 424.50],
             darkAnchor: [989.00, 645.50],
             darkLocalPos: [989.00, 424.50],
@@ -52,6 +47,18 @@ var KMS = (function () {
             baseFontSize: 12.66,
             approxWidth: 860
         }
+    };
+
+    var MOUSE_PNGS = {
+        base: "m_base.png",
+        left_pressed: "m_left_pressed.png",
+        left_fx: "m_left_fx.png",
+        right_pressed: "m_right_pressed.png",
+        right_fx: "m_right_fx.png",
+        wheel_mouse: "m_wheel_mouse.png",
+        wheel_fx: "m_wheel_fx.png",
+        scroll_mouse: "m_scroll_mouse.png",
+        scroll_arrows: "m_scroll_arrows.png"
     };
 
     // -------------------------------------------------------------------------
@@ -96,23 +103,73 @@ var KMS = (function () {
     }
 
     // -------------------------------------------------------------------------
-    // Project / Folder / Comp helpers
+    // Self-Discovery of Plugin Install Directory (Works on ANY PC)
     // -------------------------------------------------------------------------
+    function cleanPath(p) {
+        if (!p) return "";
+        var s = String(p);
+        if (s.indexOf("file:///") === 0) s = s.slice(8);
+        try { s = decodeURIComponent(s); } catch (e) {}
+        s = s.replace(/\\/g, "/").replace(/\/+$/, "");
+        return s;
+    }
+
     function setExtensionPath(p) {
-        EXTENSION_PATH = String(p || "").replace(/\\/g, "/");
-        return ok({ path: EXTENSION_PATH });
+        EXTENSION_PATH = cleanPath(p);
+        return ok({ path: EXTENSION_PATH, assetsDir: getAssetsDir() });
+    }
+
+    function hasValidAssetsDir(dir) {
+        if (!dir) return false;
+        var probe = new File(dir + "/png/kb_normal_light.png");
+        return probe.exists;
     }
 
     function getAssetsDir() {
-        var base = EXTENSION_PATH;
-        if (!base) {
-            // Fallback relative to this jsx file: <ext>/host/index.jsx -> <ext>
-            var thisFile = new File($.fileName);
-            base = thisFile.parent.parent.fsName.replace(/\\/g, "/");
+        var candidates = [];
+
+        // 1. Explicit path from CEP CSInterface
+        if (EXTENSION_PATH) {
+            candidates.push(EXTENSION_PATH + "/assets");
         }
-        return base + "/assets";
+
+        // 2. Relative to this running host/index.jsx file itself
+        try {
+            if ($.fileName) {
+                var f = new File($.fileName);
+                if (f && f.parent && f.parent.parent) {
+                    candidates.push(cleanPath(f.parent.parent.fsName) + "/assets");
+                }
+            }
+        } catch (e1) {}
+
+        // 3. Standard Adobe CEP user extensions path (%APPDATA%\Adobe\CEP\extensions\com.keybindmouse.studio)
+        try {
+            if (Folder.userData) {
+                candidates.push(cleanPath(Folder.userData.fsName) + "/Adobe/CEP/extensions/com.keybindmouse.studio/assets");
+            }
+        } catch (e2) {}
+
+        // 4. System-wide Adobe CEP common files path
+        try {
+            if (Folder.commonFiles) {
+                candidates.push(cleanPath(Folder.commonFiles.fsName) + "/Adobe/CEP/extensions/com.keybindmouse.studio/assets");
+            }
+        } catch (e3) {}
+
+        for (var i = 0; i < candidates.length; i++) {
+            if (hasValidAssetsDir(candidates[i])) {
+                return candidates[i];
+            }
+        }
+
+        // Return best guess so error message shows exact expected path
+        return candidates.length > 0 ? candidates[0] : "";
     }
 
+    // -------------------------------------------------------------------------
+    // Project / Folder / Footage Helpers
+    // -------------------------------------------------------------------------
     function getActiveComp() {
         var item = app.project.activeItem;
         if (item && (item instanceof CompItem)) return item;
@@ -154,7 +211,7 @@ var KMS = (function () {
     function findCompByName(name, insideFolder) {
         for (var i = 1; i <= app.project.numItems; i++) {
             var it = app.project.item(i);
-            if (it instanceof CompItem && it.name === name) {
+            if ((it instanceof CompItem) && it.name === name) {
                 if (!insideFolder || it.parentFolder === insideFolder) {
                     return it;
                 }
@@ -188,131 +245,95 @@ var KMS = (function () {
         }
     }
 
-    function importProjectIntoFolder(aepPath, targetFolder) {
-        var f = new File(aepPath);
-        if (!f.exists) {
-            throw new Error("Template file not found: " + aepPath);
-        }
-        var prevComp = getActiveComp();
-        var io = new ImportOptions(f);
-        io.importAs = ImportAsType.PROJECT;
-        var importedFolder = app.project.importFile(io);
-        if (importedFolder) {
-            importedFolder.parentFolder = targetFolder;
-            try { importedFolder.selected = false; } catch (e) {}
-        }
-        if (prevComp) {
-            try { prevComp.selected = true; } catch (e2) {}
-        }
-        return importedFolder;
-    }
-
-    function relinkStudioPngs() {
-        var pngDir = getAssetsDir() + "/png";
-        var fixed = 0;
-        for (var i = 1; i <= app.project.numItems; i++) {
-            var it = app.project.item(i);
-            if ((it instanceof FootageItem) && (it.mainSource instanceof FileSource)) {
-                var fname = it.name;
-                if (fname && fname.toLowerCase().indexOf(".png") !== -1) {
-                    var target = new File(pngDir + "/" + fname);
-                    if (target.exists) {
-                        var needsRelink = it.footageMissing;
-                        if (!needsRelink && it.file) {
-                            var cur = String(it.file.fsName).replace(/\\/g, "/").toLowerCase();
-                            var want = String(target.fsName).replace(/\\/g, "/").toLowerCase();
-                            if (cur !== want) needsRelink = true;
-                        }
-                        if (needsRelink) {
-                            try {
-                                it.replace(target);
-                                fixed++;
-                            } catch (e) {}
-                        }
-                    }
-                }
-            }
-        }
-        return fixed;
-    }
-
-    function compHasMissingFootage(comp, depth) {
-        if (!comp || !(comp instanceof CompItem) || (depth || 0) > 4) return false;
+    function compHasMissingOrBrokenKeycap(comp) {
+        if (!comp || !(comp instanceof CompItem)) return true;
+        var foundVisual = false;
         for (var l = 1; l <= comp.numLayers; l++) {
-            var src = comp.layer(l).source;
+            var lay = comp.layer(l);
+            if (lay instanceof TextLayer) continue;
+            var src = lay.source;
             if (!src) continue;
             if (src instanceof FootageItem) {
                 if (src.footageMissing) return true;
+                foundVisual = true;
             } else if (src instanceof CompItem) {
-                if (compHasMissingFootage(src, (depth || 0) + 1)) return true;
+                // Old PSD-based precomp: check recursively for missing footage
+                for (var j = 1; j <= src.numLayers; j++) {
+                    var s2 = src.layer(j).source;
+                    if (s2 && (s2 instanceof FootageItem) && s2.footageMissing) return true;
+                }
+                foundVisual = true;
             }
         }
-        return false;
+        return !foundVisual;
     }
 
-    function ensureKeybindTemplates() {
-        relinkStudioPngs();
-        var specN = KEY_SPECS.normal;
-        var existingTpl = findCompAnywhere(specN.tplLight) || findCompAnywhere(specN.fallbackLight);
-        // Auto-heal old projects that imported broken PSD-based templates
-        if (existingTpl && compHasMissingFootage(existingTpl, 0)) {
-            var oldTplFolder = findFolderIn(getStudioFolder(null), TPL_FOLDER_NAME);
-            if (oldTplFolder) {
-                try { oldTplFolder.remove(); } catch (e) {}
-            }
-            existingTpl = null;
+    // Directly imports a PNG from THIS machine's plugin install folder (auto-relinks if moved!)
+    function ensurePngAsset(pngFileName) {
+        var assetsDir = getAssetsDir();
+        var pngFile = new File(assetsDir + "/png/" + pngFileName);
+        if (!pngFile.exists) {
+            throw new Error("Keycap/Mouse asset not found: " + pngFile.fsName + ". Please reinstall Keybind & Mouse Studio.");
         }
-        if (!existingTpl) {
-            var tplFolder = getStudioFolder(TPL_FOLDER_NAME);
-            importProjectIntoFolder(getAssetsDir() + "/Keybinds_Master.aep", tplFolder);
-            relinkStudioPngs();
-        }
-        return true;
-    }
 
-    function ensureMouseTemplates() {
-        relinkStudioPngs();
-        var existingMouse = findCompAnywhere("Right Click | Mouse");
-        var hasAll = existingMouse && findCompAnywhere("Scroll | Mouse") && findCompAnywhere("Wheel Click | Mouse");
-        // Auto-heal old projects that imported broken PSD-based mouse templates
-        if (hasAll && compHasMissingFootage(existingMouse, 0)) {
-            var oldMouseFolder = findFolderIn(getStudioFolder(null), MOUSE_FOLDER_NAME);
-            if (oldMouseFolder) {
-                try { oldMouseFolder.remove(); } catch (e) {}
+        var assetsFolder = getStudioFolder(ASSETS_FOLDER_NAME);
+        // Check if already imported in project
+        for (var i = 1; i <= app.project.numItems; i++) {
+            var it = app.project.item(i);
+            if ((it instanceof FootageItem) && (it.mainSource instanceof FileSource) && it.name === pngFileName) {
+                if (it.footageMissing) {
+                    try { it.replace(pngFile); } catch (e) {}
+                }
+                if (!it.footageMissing) {
+                    return it;
+                }
             }
-            hasAll = false;
         }
-        if (!hasAll) {
-            var mouseFolder = getStudioFolder(MOUSE_FOLDER_NAME);
-            importProjectIntoFolder(getAssetsDir() + "/Mouse_Master.aep", mouseFolder);
-            relinkStudioPngs();
+
+        // Import fresh directly from local plugin install directory
+        var prevComp = getActiveComp();
+        var io = new ImportOptions(pngFile);
+        io.importAs = ImportAsType.FOOTAGE;
+        var item = app.project.importFile(io);
+        item.name = pngFileName;
+        item.parentFolder = assetsFolder;
+        try { item.selected = false; } catch (e2) {}
+        if (prevComp) {
+            try { prevComp.selected = true; } catch (e3) {}
         }
-        return true;
+        return item;
     }
 
     function ensureSfxItem(index) {
         var fileName = SFX_FILES[index % SFX_FILES.length];
-        var existing = findFootageByName(fileName);
-        if (existing) return existing;
         var sfxFile = new File(getAssetsDir() + "/" + fileName);
         if (!sfxFile.exists) {
-            // Legacy fallback
             sfxFile = new File(getAssetsDir() + "/Keyboard Press SFX.mp3");
             if (!sfxFile.exists) return null;
+            fileName = sfxFile.name;
         }
+
+        var existing = findFootageByName(fileName);
+        if (existing) {
+            if (existing.footageMissing) {
+                try { existing.replace(sfxFile); } catch (e) {}
+            }
+            if (!existing.footageMissing) return existing;
+        }
+
         var prevComp = getActiveComp();
         var io = new ImportOptions(sfxFile);
         var item = app.project.importFile(io);
         item.parentFolder = getStudioFolder(SFX_FOLDER_NAME);
-        try { item.selected = false; } catch (e) {}
+        try { item.selected = false; } catch (e2) {}
         if (prevComp) {
-            try { prevComp.selected = true; } catch (e2) {}
+            try { prevComp.selected = true; } catch (e3) {}
         }
         return item;
     }
 
     // -------------------------------------------------------------------------
-    // Smart Keybind Creation / Deduplication
+    // Procedural Keybind Creation (Zero .aep templates -> 100% Portable!)
     // -------------------------------------------------------------------------
     function safeCompKeyName(label) {
         var clean = String(label || "KEY")
@@ -343,41 +364,85 @@ var KMS = (function () {
             if (len <= 9) return 8.6;
             return 7.2;
         }
-        // space
         if (len <= 10) return 12.66;
         return 10.5;
     }
 
-    function updateCompText(comp, displayText, keyType, isDark) {
+    function buildKeyCompFromScratch(compName, displayText, keyType, isDark, keysFolder) {
         var spec = KEY_SPECS[keyType] || KEY_SPECS.normal;
+        var pngName = isDark ? spec.pngDark : spec.pngLight;
+        var pngItem = ensurePngAsset(pngName);
+
+        var prevComp = getActiveComp();
+        var newComp = app.project.items.addComp(compName, 2471, 1080, 1.0, 600.0, 60.0);
+        newComp.parentFolder = keysFolder;
+
+        // Layer 2 (bottom): Crisp 32-bit RGBA Keycap PNG
+        var bgLay = newComp.layers.add(pngItem);
+        bgLay.name = "Keycap";
+        bgLay.startTime = 0;
+        bgLay.inPoint = 0;
+        bgLay.outPoint = 600.0;
+
+        // Layer 1 (top): Editable native TextLayer matching original Keybinds.aep typography
+        var textLay = newComp.layers.addText(displayText);
+        textLay.name = displayText;
+        textLay.startTime = 0;
+        textLay.inPoint = 0;
+        textLay.outPoint = 600.0;
+
         var newFontSize = computeFontSize(keyType, displayText);
         var basePos = isDark ? spec.darkTextPos : spec.lightTextPos;
         var yAdjust = (spec.baseFontSize - newFontSize) * 1.35;
         var targetPos = [basePos[0], basePos[1] - yAdjust];
 
-        for (var l = 1; l <= comp.numLayers; l++) {
-            var lay = comp.layer(l);
-            if (lay instanceof TextLayer) {
-                var tp = lay.property("ADBE Text Properties").property("ADBE Text Document");
-                var td = tp.value;
-                td.text = displayText;
-                td.fontSize = newFontSize;
-                td.justification = ParagraphJustification.CENTER_JUSTIFY;
-                tp.setValue(td);
-                var tr = lay.property("ADBE Transform Group");
-                tr.property("ADBE Anchor Point").setValue([0, 0]);
-                tr.property("ADBE Position").setValue(targetPos);
-                lay.name = displayText;
-                return true;
-            }
+        var tp = textLay.property("ADBE Text Properties").property("ADBE Text Document");
+        var td = tp.value;
+        td.resetCharStyle();
+        td.resetParagraphStyle();
+        td.text = displayText;
+        td.fontSize = newFontSize;
+        td.applyFill = true;
+        td.applyStroke = false;
+        td.fillColor = isDark ? [0.96, 0.93, 0.86] : [0.22, 0.26, 0.22];
+        td.tracking = -10;
+        td.justification = ParagraphJustification.CENTER_JUSTIFY;
+        try { td.font = "VALVEPulp-Bold"; } catch (eFont) {}
+        tp.setValue(td);
+
+        var tr = textLay.property("ADBE Transform Group");
+        tr.property("ADBE Anchor Point").setValue([0, 0]);
+        tr.property("ADBE Position").setValue(targetPos);
+        tr.property("ADBE Scale").setValue([395.03, 395.03]);
+
+        // Restore previous active comp selection
+        try { newComp.selected = false; } catch (eS1) {}
+        if (prevComp) {
+            try { prevComp.selected = true; } catch (eS2) {}
         }
-        return false;
+        return newComp;
     }
 
     function getOrCreateKeyPair(displayText, keyType) {
-        ensureKeybindTemplates();
         var spec = KEY_SPECS[keyType] || KEY_SPECS.normal;
         var keysFolder = getStudioFolder(KEYS_FOLDER_NAME);
+
+        // Clean up any legacy broken Templates folder from v1.0.0 so Project stays tidy
+        var legacyTpl = findFolderIn(getStudioFolder(null), "Templates");
+        if (legacyTpl) {
+            // Check if any comp inside legacy Templates has missing footage
+            var hasBrokenLegacy = false;
+            for (var i = 1; i <= app.project.numItems; i++) {
+                var it = app.project.item(i);
+                if ((it instanceof FootageItem) && it.footageMissing) {
+                    hasBrokenLegacy = true;
+                    break;
+                }
+            }
+            if (hasBrokenLegacy) {
+                try { legacyTpl.remove(); } catch (eLeg) {}
+            }
+        }
 
         var safeName = safeCompKeyName(displayText);
         var lightName = "Keybind - " + safeName;
@@ -386,42 +451,45 @@ var KMS = (function () {
         var lightComp = findCompByName(lightName, keysFolder);
         var darkComp = findCompByName(darkName, keysFolder);
 
-        // If an existing key comp from an older version has missing PSD footage, rebuild it cleanly
-        if (lightComp && compHasMissingFootage(lightComp, 0)) {
-            try { lightComp.remove(); } catch (eL) {}
-            lightComp = null;
+        // Auto-heal if an existing key comp came from an older broken version with missing footage
+        if (lightComp && compHasMissingOrBrokenKeycap(lightComp)) {
+            rebuildExistingCompWithPng(lightComp, displayText, keyType, false);
         }
-        if (darkComp && compHasMissingFootage(darkComp, 0)) {
-            try { darkComp.remove(); } catch (eD) {}
-            darkComp = null;
+        if (darkComp && compHasMissingOrBrokenKeycap(darkComp)) {
+            rebuildExistingCompWithPng(darkComp, displayText, keyType, true);
         }
 
         if (!lightComp) {
-            var tplL = findCompAnywhere(spec.tplLight) || findCompAnywhere(spec.fallbackLight);
-            if (!tplL) throw new Error("Template not found: " + spec.tplLight);
-            lightComp = tplL.duplicate();
-            lightComp.name = lightName;
-            lightComp.parentFolder = keysFolder;
-            updateCompText(lightComp, displayText, keyType, false);
+            lightComp = buildKeyCompFromScratch(lightName, displayText, keyType, false, keysFolder);
         }
-
         if (!darkComp) {
-            var tplD = findCompAnywhere(spec.tplDark) || findCompAnywhere(spec.fallbackDark);
-            if (!tplD) throw new Error("Dark template not found: " + spec.tplDark);
-            darkComp = tplD.duplicate();
-            darkComp.name = darkName;
-            darkComp.parentFolder = keysFolder;
-            updateCompText(darkComp, displayText, keyType, true);
+            darkComp = buildKeyCompFromScratch(darkName, displayText, keyType, true, keysFolder);
         }
 
         return { light: lightComp, dark: darkComp, spec: spec };
+    }
+
+    function rebuildExistingCompWithPng(comp, displayText, keyType, isDark) {
+        var spec = KEY_SPECS[keyType] || KEY_SPECS.normal;
+        var pngItem = ensurePngAsset(isDark ? spec.pngDark : spec.pngLight);
+        comp.duration = Math.max(comp.duration, 600.0);
+        for (var l = comp.numLayers; l >= 1; l--) {
+            if (!(comp.layer(l) instanceof TextLayer)) {
+                comp.layer(l).remove();
+            }
+        }
+        var bg = comp.layers.add(pngItem);
+        bg.name = "Keycap";
+        bg.moveToEnd();
+        bg.startTime = 0;
+        bg.inPoint = 0;
+        bg.outPoint = comp.duration;
     }
 
     function detectKeyTypeFromComp(comp) {
         if (!comp) return "normal";
         var n = comp.name.toLowerCase();
         if (n.indexOf("space") !== -1) return "space";
-        // Check inner text layer position to know exact template geometry
         for (var l = 1; l <= comp.numLayers; l++) {
             var lay = comp.layer(l);
             if (lay instanceof TextLayer) {
@@ -450,7 +518,6 @@ var KMS = (function () {
         if (scProp.numKeys === 0) {
             return scProp.value;
         }
-        // Take the maximum X/Y scale across existing keys (resting scale is the un-pressed scale)
         var best = scProp.keyValue(1);
         for (var k = 2; k <= scProp.numKeys; k++) {
             var v = scProp.keyValue(k);
@@ -507,15 +574,24 @@ var KMS = (function () {
         if (!lightLayer || !lightLayer.source) return false;
         var keyType = detectKeyTypeFromComp(lightLayer.source);
 
+        // Auto-heal lightLayer if its keycap was broken from an older version
+        if ((lightLayer.source instanceof CompItem) && compHasMissingOrBrokenKeycap(lightLayer.source)) {
+            var lbl = lightLayer.source.name.replace(/^Keybind - /, "");
+            rebuildExistingCompWithPng(lightLayer.source, lbl, keyType, false);
+        }
+
         // Find matching dark comp in project
         var darkCompName = lightLayer.source.name + " Dark";
         var darkComp = findCompAnywhere(darkCompName);
         if (!darkComp) {
-            // Fallback: check existing dark child
             var existingChildren = findChildDarkLayers(comp, lightLayer);
             if (existingChildren.length > 0 && existingChildren[0].source) {
                 darkComp = existingChildren[0].source;
             }
+        }
+        if (darkComp && (darkComp instanceof CompItem) && compHasMissingOrBrokenKeycap(darkComp)) {
+            var dLbl = lightLayer.source.name.replace(/^Keybind - /, "");
+            rebuildExistingCompWithPng(darkComp, dLbl, keyType, true);
         }
 
         // Reuse an unused KB_READY dark child if present, otherwise create a fresh dark trigger layer
@@ -540,7 +616,6 @@ var KMS = (function () {
             darkLayer.outPoint = t + pressDur;
         }
 
-        // Ensure lightLayer covers the full animation without shifting existing keyframes
         var scProp = lightLayer.property("ADBE Transform Group").property("ADBE Scale");
         ensureCompDuration(lightLayer.source, Math.max(comp.duration + 10, t + pressDur * 2 + 10));
         if (lightLayer.startTime > t && scProp.numKeys === 0) {
@@ -562,7 +637,6 @@ var KMS = (function () {
         var t2 = t + pressDur;
         var t3 = t + pressDur * 2;
 
-        // Clear any conflicting keys inside [t1 - 0.005, t3 + 0.005]
         for (var k = scProp.numKeys; k >= 1; k--) {
             var kt = scProp.keyTime(k);
             if (kt >= t1 - 0.005 && kt <= t3 + 0.005) {
@@ -588,7 +662,7 @@ var KMS = (function () {
     }
 
     // -------------------------------------------------------------------------
-    // Mouse Click / FX Repeat Helpers
+    // Direct PNG Mouse Layer Builders (Zero .aep templates -> 100% Portable!)
     // -------------------------------------------------------------------------
     function isMouseBaseLayer(lay) {
         if (!lay) return false;
@@ -615,16 +689,12 @@ var KMS = (function () {
     function addMouseClickFX(comp, mouseLayer, preset, t) {
         var f = 1.0 / 60.0;
         if (preset === "left") {
-            var fxCompL = findCompAnywhere("Left Click | Click FX");
-            if (!fxCompL) return null;
-            ensureCompDuration(fxCompL, Math.max(comp.duration + 10, 600));
-            var fxL = comp.layers.add(fxCompL);
+            var fxItemL = ensurePngAsset(MOUSE_PNGS.left_fx);
+            var fxL = comp.layers.add(fxItemL);
             fxL.name = "Left Click - Click FX";
             fxL.moveBefore(mouseLayer);
-            fxL.collapseTransformation = true;
             fxL.label = 13;
             fxL.parent = mouseLayer;
-            // Set startTime / inPoint / outPoint BEFORE setting keyframes!
             fxL.startTime = t;
             fxL.inPoint = t;
             fxL.outPoint = t + 11 * f;
@@ -640,16 +710,12 @@ var KMS = (function () {
             return fxL;
         }
         if (preset === "right") {
-            var fxCompR = findCompAnywhere("Right Click | Click FX");
-            if (!fxCompR) return null;
-            ensureCompDuration(fxCompR, Math.max(comp.duration + 10, 600));
-            var fxR = comp.layers.add(fxCompR);
+            var fxItemR = ensurePngAsset(MOUSE_PNGS.right_fx);
+            var fxR = comp.layers.add(fxItemR);
             fxR.name = "Right Click - Click FX";
             fxR.moveBefore(mouseLayer);
-            fxR.collapseTransformation = true;
             fxR.label = 8;
             fxR.parent = mouseLayer;
-            // Set startTime / inPoint / outPoint BEFORE setting keyframes!
             fxR.startTime = t;
             fxR.inPoint = t;
             fxR.outPoint = t + 11 * f;
@@ -665,16 +731,12 @@ var KMS = (function () {
             return fxR;
         }
         if (preset === "wheel") {
-            var fxCompW = findCompAnywhere("Wheel Click | Click FX");
-            if (!fxCompW) return null;
-            ensureCompDuration(fxCompW, Math.max(comp.duration + 10, 600));
-            var fxW = comp.layers.add(fxCompW);
+            var fxItemW = ensurePngAsset(MOUSE_PNGS.wheel_fx);
+            var fxW = comp.layers.add(fxItemW);
             fxW.name = "Wheel Click - Click FX";
             fxW.moveBefore(mouseLayer);
-            fxW.collapseTransformation = true;
             fxW.label = 9;
             fxW.parent = mouseLayer;
-            // Set startTime / inPoint / outPoint BEFORE setting keyframes!
             fxW.startTime = t;
             fxW.inPoint = t;
             fxW.outPoint = t + 10 * f;
@@ -694,13 +756,10 @@ var KMS = (function () {
 
     function addMousePressedLayer(comp, mouseLayer, preset, t, dur) {
         if (preset === "left") {
-            var pCompL = findCompAnywhere("Left Click | Pressed");
-            if (!pCompL) return null;
-            ensureCompDuration(pCompL, Math.max(comp.duration + 10, 600));
-            var pL = comp.layers.add(pCompL);
+            var pItemL = ensurePngAsset(MOUSE_PNGS.left_pressed);
+            var pL = comp.layers.add(pItemL);
             pL.name = "Left Click - Pressed";
             pL.moveBefore(mouseLayer);
-            pL.collapseTransformation = true;
             pL.label = 13;
             pL.parent = mouseLayer;
             pL.startTime = t;
@@ -713,13 +772,10 @@ var KMS = (function () {
             return pL;
         }
         if (preset === "right") {
-            var pCompR = findCompAnywhere("Right Click | Pressed");
-            if (!pCompR) return null;
-            ensureCompDuration(pCompR, Math.max(comp.duration + 10, 600));
-            var pR = comp.layers.add(pCompR);
+            var pItemR = ensurePngAsset(MOUSE_PNGS.right_pressed);
+            var pR = comp.layers.add(pItemR);
             pR.name = "Right Click - Pressed";
             pR.moveBefore(mouseLayer);
-            pR.collapseTransformation = true;
             pR.label = 8;
             pR.parent = mouseLayer;
             pR.startTime = t;
@@ -736,16 +792,12 @@ var KMS = (function () {
 
     function addScrollArrow(comp, mouseLayer, direction, t) {
         var f = 1.0 / 60.0;
-        var aComp = findCompAnywhere("Scroll | Arrows 2");
-        if (!aComp) return null;
-        ensureCompDuration(aComp, Math.max(comp.duration + 10, 600));
-        var lay = comp.layers.add(aComp);
+        var aItem = ensurePngAsset(MOUSE_PNGS.scroll_arrows);
+        var lay = comp.layers.add(aItem);
         lay.name = (direction === "up") ? "Scroll - Arrows Up" : "Scroll - Arrows Down";
         lay.moveBefore(mouseLayer);
-        lay.collapseTransformation = true;
         lay.label = 11;
         lay.parent = mouseLayer;
-        // Set startTime / inPoint / outPoint BEFORE setting keyframes!
         lay.startTime = t;
         lay.inPoint = t;
         lay.outPoint = t + 24 * f;
@@ -781,7 +833,6 @@ var KMS = (function () {
             if (baseScale.length >= 3) pressedScale.push(baseScale[2]);
 
             if (mouseLayer.outPoint < t + 21 * f) {
-                ensureCompDuration(mouseLayer.source, Math.max(comp.duration + 10, t + 10));
                 mouseLayer.outPoint = Math.max(comp.duration, t + 21 * f + 0.5);
             }
             var scProp = mouseLayer.property("ADBE Transform Group").property("ADBE Scale");
@@ -815,7 +866,6 @@ var KMS = (function () {
     // -------------------------------------------------------------------------
     // PUBLIC API
     // -------------------------------------------------------------------------
-
     function insertKeybind(displayText, keyType, insertScale, autoPress, layoutMode, pressFrames, depthPct, addSfx) {
         var comp = getActiveComp();
         if (!comp) return fail("Open or select a composition in After Effects first.");
@@ -827,7 +877,6 @@ var KMS = (function () {
             var depthFactor = ((typeof depthPct === "number" && depthPct > 10) ? depthPct : 75) / 100.0;
             var t = comp.time;
 
-            // Check previous selected keybind for smart "row" (side-by-side) combo placement
             var refLayer = null;
             if (layoutMode === "row" && comp.selectedLayers.length > 0) {
                 refLayer = resolveMainLayer(comp, comp.selectedLayers[0]);
@@ -841,7 +890,6 @@ var KMS = (function () {
             ensureCompDuration(pair.light, Math.max(comp.duration + 10, 600));
             ensureCompDuration(pair.dark, Math.max(comp.duration + 10, 600));
 
-            // Compute target position
             var targetPos = [comp.width / 2, comp.height / 2];
             if (refLayer) {
                 var refPos = refLayer.property("ADBE Transform Group").property("ADBE Position").value;
@@ -854,12 +902,10 @@ var KMS = (function () {
                 scaleVal = Math.abs(refScale[0]);
             }
 
-            // Deselect old layers
             for (var s = 1; s <= comp.numLayers; s++) {
                 comp.layer(s).selected = false;
             }
 
-            // Add Light layer
             var lightLay = comp.layers.add(pair.light);
             lightLay.name = pair.light.name;
             lightLay.collapseTransformation = true;
@@ -872,7 +918,6 @@ var KMS = (function () {
             ltr.property("ADBE Position").setValue(targetPos);
             ltr.property("ADBE Scale").setValue([scaleVal, scaleVal]);
 
-            // Add Dark layer (parented & pixel-aligned right above Light)
             var darkLay = createDarkChildLayer(comp, lightLay, pair.dark, keyType);
             darkLay.inPoint = t;
             darkLay.outPoint = t + pressDur;
@@ -912,7 +957,6 @@ var KMS = (function () {
             var depthFactor = ((typeof depthPct === "number" && depthPct > 10) ? depthPct : 75) / 100.0;
             var t = comp.time;
 
-            // Resolve unique main layers from selection
             var targets = [];
             for (var i = 0; i < comp.selectedLayers.length; i++) {
                 var main = resolveMainLayer(comp, comp.selectedLayers[i]);
@@ -936,7 +980,6 @@ var KMS = (function () {
                 }
             }
 
-            // Re-select main layers so user can immediately hit Extend Hold!
             for (var s = 1; s <= comp.numLayers; s++) comp.layer(s).selected = false;
             for (var r = 0; r < targets.length; r++) targets[r].selected = true;
 
@@ -983,7 +1026,6 @@ var KMS = (function () {
                     continue;
                 }
 
-                // Read all keyframes
                 var keys = [];
                 for (var k = 1; k <= scProp.numKeys; k++) {
                     keys.push({
@@ -993,9 +1035,6 @@ var KMS = (function () {
                     });
                 }
 
-                // Identify press clusters:
-                //   3-key tap:  high -> low -> high
-                //   4-key hold: high -> low -> low -> high
                 var clusters = [];
                 var p = 0;
                 while (p <= keys.length - 3) {
@@ -1008,25 +1047,13 @@ var KMS = (function () {
                             (Math.abs(kC.v[0] - kB.v[0]) < 0.5) &&
                             (Math.abs(keys[p + 3].v[0]) > Math.abs(kB.v[0]) * 1.05);
                         if (isHold4) {
-                            clusters.push({
-                                kStart: kA,
-                                kDown: kB,
-                                kHold: kC,
-                                kEnd: keys[p + 3],
-                                is4: true
-                            });
+                            clusters.push({ kStart: kA, kDown: kB, kHold: kC, kEnd: keys[p + 3], is4: true });
                             p += 4;
                             continue;
                         }
                         var isTap3 = Math.abs(kC.v[0]) > Math.abs(kB.v[0]) * 1.05;
                         if (isTap3) {
-                            clusters.push({
-                                kStart: kA,
-                                kDown: kB,
-                                kHold: null,
-                                kEnd: kC,
-                                is4: false
-                            });
+                            clusters.push({ kStart: kA, kDown: kB, kHold: null, kEnd: kC, is4: false });
                             p += 3;
                             continue;
                         }
@@ -1039,7 +1066,6 @@ var KMS = (function () {
                     continue;
                 }
 
-                // Pick the latest cluster that starts before tTarget
                 var chosen = null;
                 for (var c = clusters.length - 1; c >= 0; c--) {
                     if (clusters[c].kStart.t < tTarget - eps) {
@@ -1051,7 +1077,6 @@ var KMS = (function () {
                     lastReason = "Move the playhead AFTER the start of the press animation to extend.";
                     continue;
                 }
-
                 if (tTarget < chosen.kDown.t - eps) {
                     lastReason = "Move the playhead past the pressed-down keyframe to extend.";
                     continue;
@@ -1064,7 +1089,6 @@ var KMS = (function () {
                     : (chosen.kEnd.t - chosen.kDown.t);
                 if (releaseDur < comp.frameDuration) releaseDur = defaultDur;
 
-                // Remove old kEnd (and old kHold if 4-key) from highest index first
                 if (chosen.is4) {
                     scProp.removeKey(chosen.kEnd.idx);
                     scProp.removeKey(chosen.kHold.idx);
@@ -1078,26 +1102,22 @@ var KMS = (function () {
                 if (needHoldKey) {
                     scProp.setValueAtTime(tTarget, pressedVal);
                     scProp.setValueAtTime(newEndTime, baseVal);
-                    var iDown = scProp.nearestKeyIndex(chosen.kDown.t);
-                    var iHold = scProp.nearestKeyIndex(tTarget);
-                    var iEnd = scProp.nearestKeyIndex(newEndTime);
-                    setEasyEase(scProp, iDown, 33.33);
-                    setEasyEase(scProp, iHold, 33.33);
-                    setEasyEase(scProp, iEnd, 33.33);
+                    setEasyEase(scProp, scProp.nearestKeyIndex(chosen.kDown.t), 33.33);
+                    setEasyEase(scProp, scProp.nearestKeyIndex(tTarget), 33.33);
+                    setEasyEase(scProp, scProp.nearestKeyIndex(newEndTime), 33.33);
                 } else {
-                    // Collapsed back to a 3-key tap
                     newEndTime = chosen.kDown.t + releaseDur;
                     scProp.setValueAtTime(newEndTime, baseVal);
                     setEasyEase(scProp, scProp.nearestKeyIndex(newEndTime), 33.33);
                 }
 
-                // Extend base layer outPoint if needed
                 if (lay.outPoint < newEndTime) {
-                    ensureCompDuration(lay.source, Math.max(comp.duration + 10, newEndTime + 5));
+                    if (lay.source instanceof CompItem) {
+                        ensureCompDuration(lay.source, Math.max(comp.duration + 10, newEndTime + 5));
+                    }
                     lay.outPoint = Math.max(comp.duration, newEndTime + 0.5);
                 }
 
-                // Find matching Dark / Pressed child layer whose inPoint aligns with kStart.t
                 var darkChildren = findChildDarkLayers(comp, lay);
                 var bestDark = null;
                 var bestDist = 999999;
@@ -1109,7 +1129,9 @@ var KMS = (function () {
                     }
                 }
                 if (bestDark) {
-                    ensureCompDuration(bestDark.source, Math.max(comp.duration + 10, tTarget + 10));
+                    if (bestDark.source instanceof CompItem) {
+                        ensureCompDuration(bestDark.source, Math.max(comp.duration + 10, tTarget + 10));
+                    }
                     bestDark.enabled = true;
                     var finalDarkOut = needHoldKey ? tTarget : chosen.kDown.t;
                     if (finalDarkOut <= bestDark.inPoint) {
@@ -1182,24 +1204,19 @@ var KMS = (function () {
 
         app.beginUndoGroup("Keybind Studio: Mouse " + presetType);
         try {
-            ensureMouseTemplates();
             var t = comp.time;
             var f = 1.0 / 60.0;
             var scaleVal = (typeof mouseScale === "number" && mouseScale > 5) ? mouseScale : 45;
             var center = [comp.width / 2, comp.height / 2];
 
-            // Deselect existing layers
             for (var s = 1; s <= comp.numLayers; s++) comp.layer(s).selected = false;
 
             var mouseLay = null;
 
             if (presetType === "left") {
-                var mCompL = findCompAnywhere("Right Click | Mouse");
-                if (!mCompL) throw new Error("Comp 'Right Click | Mouse' not found.");
-                ensureCompDuration(mCompL, Math.max(comp.duration + 10, 600));
-                mouseLay = comp.layers.add(mCompL);
+                var mItemL = ensurePngAsset(MOUSE_PNGS.base);
+                mouseLay = comp.layers.add(mItemL);
                 mouseLay.name = "Left Click - Mouse";
-                mouseLay.collapseTransformation = true;
                 mouseLay.label = 13; // Pink
                 mouseLay.startTime = t;
                 mouseLay.inPoint = t;
@@ -1210,12 +1227,9 @@ var KMS = (function () {
                 trL.property("ADBE Scale").setValue([scaleVal, scaleVal]);
                 triggerMouseClickOnLayer(comp, mouseLay, t, addSfx);
             } else if (presetType === "right") {
-                var mCompR = findCompAnywhere("Right Click | Mouse");
-                if (!mCompR) throw new Error("Comp 'Right Click | Mouse' not found.");
-                ensureCompDuration(mCompR, Math.max(comp.duration + 10, 600));
-                mouseLay = comp.layers.add(mCompR);
+                var mItemR = ensurePngAsset(MOUSE_PNGS.base);
+                mouseLay = comp.layers.add(mItemR);
                 mouseLay.name = "Right Click - Mouse";
-                mouseLay.collapseTransformation = true;
                 mouseLay.label = 8; // Blue
                 mouseLay.startTime = t;
                 mouseLay.inPoint = t;
@@ -1226,12 +1240,9 @@ var KMS = (function () {
                 trR.property("ADBE Scale").setValue([scaleVal, scaleVal]);
                 triggerMouseClickOnLayer(comp, mouseLay, t, addSfx);
             } else if (presetType === "wheel") {
-                var mCompW = findCompAnywhere("Wheel Click | Mouse");
-                if (!mCompW) throw new Error("Comp 'Wheel Click | Mouse' not found.");
-                ensureCompDuration(mCompW, Math.max(comp.duration + 10, 600));
-                mouseLay = comp.layers.add(mCompW);
+                var mItemW = ensurePngAsset(MOUSE_PNGS.wheel_mouse);
+                mouseLay = comp.layers.add(mItemW);
                 mouseLay.name = "Wheel Click - Mouse";
-                mouseLay.collapseTransformation = true;
                 mouseLay.label = 9; // Green
                 mouseLay.startTime = t;
                 mouseLay.inPoint = t;
@@ -1243,12 +1254,9 @@ var KMS = (function () {
                 addMouseClickFX(comp, mouseLay, "wheel", t);
                 if (addSfx) addSfxAtTime(comp, t);
             } else if (presetType === "scroll" || presetType === "scroll_up" || presetType === "scroll_down") {
-                var mCompS = findCompAnywhere("Scroll | Mouse");
-                if (!mCompS) throw new Error("Comp 'Scroll | Mouse' not found.");
-                ensureCompDuration(mCompS, Math.max(comp.duration + 10, 600));
-                mouseLay = comp.layers.add(mCompS);
+                var mItemS = ensurePngAsset(MOUSE_PNGS.scroll_mouse);
+                mouseLay = comp.layers.add(mItemS);
                 mouseLay.name = "Scroll - Mouse";
-                mouseLay.collapseTransformation = true;
                 mouseLay.label = 11; // Orange
                 mouseLay.startTime = t;
                 mouseLay.inPoint = t;
