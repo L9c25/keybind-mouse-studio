@@ -1,4 +1,4 @@
-# Builds full installer ZIP + lightweight auto-update ZIP and publishes a GitHub Release.
+﻿# Builds full installer ZIP + lightweight auto-update ZIP and publishes a GitHub Release.
 # Usage:
 #   1. Bump "version" in version.json (and CSXS/manifest.xml)
 #   2. Run: .\release.ps1
@@ -39,16 +39,11 @@ $fullZip = Join-Path $distDir "Keybind-Mouse-Studio-$tag.zip"
 Write-Host "Creating full installer archive: $fullZip ..."
 Compress-Archive -Path $fullStage -DestinationPath $fullZip -CompressionLevel Optimal -Force
 
-# 2. Stage Lightweight Auto-Update ZIP (excludes unchanged 100MB+ PSDs for instant in-app updates)
+# 2. Stage Auto-Update ZIP (includes all PNGs, templates, audio, and code — < 1 MB!)
 $updStage = Join-Path $distDir "update-$tag"
 New-Item -ItemType Directory -Force -Path $updStage | Out-Null
-foreach ($d in @("CSXS", "client", "host")) {
+foreach ($d in @("CSXS", "client", "host", "assets")) {
     Copy-Item -Recurse -Force (Join-Path $root $d) (Join-Path $updStage $d)
-}
-$updAssets = Join-Path $updStage "assets"
-New-Item -ItemType Directory -Force -Path $updAssets | Out-Null
-Get-ChildItem (Join-Path $root "assets") | Where-Object { $_.Extension -ne ".psd" } | ForEach-Object {
-    Copy-Item -Force $_.FullName (Join-Path $updAssets $_.Name)
 }
 Copy-Item -Force (Join-Path $root "version.json") (Join-Path $updStage "version.json")
 

@@ -207,21 +207,85 @@ var KMS = (function () {
         return importedFolder;
     }
 
+    function relinkStudioPngs() {
+        var pngDir = getAssetsDir() + "/png";
+        var fixed = 0;
+        for (var i = 1; i <= app.project.numItems; i++) {
+            var it = app.project.item(i);
+            if ((it instanceof FootageItem) && (it.mainSource instanceof FileSource)) {
+                var fname = it.name;
+                if (fname && fname.toLowerCase().indexOf(".png") !== -1) {
+                    var target = new File(pngDir + "/" + fname);
+                    if (target.exists) {
+                        var needsRelink = it.footageMissing;
+                        if (!needsRelink && it.file) {
+                            var cur = String(it.file.fsName).replace(/\\/g, "/").toLowerCase();
+                            var want = String(target.fsName).replace(/\\/g, "/").toLowerCase();
+                            if (cur !== want) needsRelink = true;
+                        }
+                        if (needsRelink) {
+                            try {
+                                it.replace(target);
+                                fixed++;
+                            } catch (e) {}
+                        }
+                    }
+                }
+            }
+        }
+        return fixed;
+    }
+
+    function compHasMissingFootage(comp, depth) {
+        if (!comp || !(comp instanceof CompItem) || (depth || 0) > 4) return false;
+        for (var l = 1; l <= comp.numLayers; l++) {
+            var src = comp.layer(l).source;
+            if (!src) continue;
+            if (src instanceof FootageItem) {
+                if (src.footageMissing) return true;
+            } else if (src instanceof CompItem) {
+                if (compHasMissingFootage(src, (depth || 0) + 1)) return true;
+            }
+        }
+        return false;
+    }
+
     function ensureKeybindTemplates() {
+        relinkStudioPngs();
         var specN = KEY_SPECS.normal;
-        var hasTemplates = findCompAnywhere(specN.tplLight) || findCompAnywhere(specN.fallbackLight);
-        if (!hasTemplates) {
+        var existingTpl = findCompAnywhere(specN.tplLight) || findCompAnywhere(specN.fallbackLight);
+        // Auto-heal old projects that imported broken PSD-based templates
+        if (existingTpl && compHasMissingFootage(existingTpl, 0)) {
+            var oldTplFolder = findFolderIn(getStudioFolder(null), TPL_FOLDER_NAME);
+            if (oldTplFolder) {
+                try { oldTplFolder.remove(); } catch (e) {}
+            }
+            existingTpl = null;
+        }
+        if (!existingTpl) {
             var tplFolder = getStudioFolder(TPL_FOLDER_NAME);
             importProjectIntoFolder(getAssetsDir() + "/Keybinds_Master.aep", tplFolder);
+            relinkStudioPngs();
         }
         return true;
     }
 
     function ensureMouseTemplates() {
-        var hasMouse = findCompAnywhere("Right Click | Mouse") && findCompAnywhere("Scroll | Mouse") && findCompAnywhere("Wheel Click | Mouse");
-        if (!hasMouse) {
+        relinkStudioPngs();
+        var existingMouse = findCompAnywhere("Right Click | Mouse");
+        var hasAll = existingMouse && findCompAnywhere("Scroll | Mouse") && findCompAnywhere("Wheel Click | Mouse");
+        // Auto-heal old projects that imported broken PSD-based mouse templates
+        if (hasAll && compHasMissingFootage(existingMouse, 0)) {
+            var oldMouseFolder = findFolderIn(getStudioFolder(null), MOUSE_FOLDER_NAME);
+            if (oldMouseFolder) {
+                try { oldMouseFolder.remove(); } catch (e) {}
+            }
+            hasAll = false;
+        }
+        if (!hasAll) {
             var mouseFolder = getStudioFolder(MOUSE_FOLDER_NAME);
             importProjectIntoFolder(getAssetsDir() + "/Mouse_Master.aep", mouseFolder);
+            relinkStudioPngs();
         }
         return true;
     }
@@ -321,6 +385,16 @@ var KMS = (function () {
 
         var lightComp = findCompByName(lightName, keysFolder);
         var darkComp = findCompByName(darkName, keysFolder);
+
+        // If an existing key comp from an older version has missing PSD footage, rebuild it cleanly
+        if (lightComp && compHasMissingFootage(lightComp, 0)) {
+            try { lightComp.remove(); } catch (eL) {}
+            lightComp = null;
+        }
+        if (darkComp && compHasMissingFootage(darkComp, 0)) {
+            try { darkComp.remove(); } catch (eD) {}
+            darkComp = null;
+        }
 
         if (!lightComp) {
             var tplL = findCompAnywhere(spec.tplLight) || findCompAnywhere(spec.fallbackLight);
