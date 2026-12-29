@@ -2,6 +2,9 @@
     "use strict";
 
     var csInterface = new CSInterface();
+    var hostAppId = (csInterface.hostEnvironment && csInterface.hostEnvironment.appId) ? csInterface.hostEnvironment.appId : "AEFT";
+    var isPPro = (hostAppId === "PPRO");
+    var extRootPath = "";
     var STORAGE_KEY = "kms_settings_v1";
 
     var DEFAULT_SETTINGS = {
@@ -128,7 +131,7 @@
     function evalHost(expr, cb) {
         csInterface.evalScript(expr, function (raw) {
             if (!raw || raw === "EvalScript error.") {
-                if (cb) cb({ ok: false, error: "Failed to communicate with After Effects." });
+                if (cb) cb({ ok: false, error: "Failed to communicate with " + (isPPro ? "Premiere Pro." : "After Effects.") });
                 return;
             }
             try {
@@ -147,8 +150,10 @@
             if (norm.indexOf("file:///") === 0) norm = norm.slice(8);
             try { norm = decodeURIComponent(norm); } catch (eDec) {}
             norm = norm.replace(/\\/g, "/").replace(/\/+$/, "");
-            // Re-evaluate host/index.jsx so live auto-updates take effect immediately on panel reload
-            csInterface.evalScript('$.evalFile("' + escJS(norm + "/host/index.jsx") + '"); KMS.setExtensionPath("' + escJS(norm) + '");');
+            extRootPath = norm;
+            var hostFile = isPPro ? "/host/ppro.jsx" : "/host/index.jsx";
+            // Re-evaluate host script so live auto-updates take effect immediately on panel reload
+            csInterface.evalScript('$.evalFile("' + escJS(norm + hostFile) + '"); KMS.setExtensionPath("' + escJS(norm) + '");');
         } catch (e) {}
     }
 
@@ -335,6 +340,49 @@
         setStatus("Inserting " + label + "...", "busy");
 
         var layoutMode = state.layoutRow ? "row" : "center";
+
+        if (isPPro) {
+            // Premiere Pro path: bake Light & Dark keycap PNGs straight into <ProjectRoot>/assets/
+            evalHost("KMS.getTargetAssetsDir()", function (dirRes) {
+                if (!dirRes || !dirRes.ok || !dirRes.dir) {
+                    isBusy = false;
+                    setStatus((dirRes && dirRes.error) || "Could not locate Premiere project assets folder.", "error");
+                    return;
+                }
+                window.KMSKeycapRenderer.ensureKeycapPair(extRootPath, dirRes.dir, label, keyType, function (err, pair) {
+                    if (err || !pair) {
+                        isBusy = false;
+                        setStatus("Failed to render keycap PNG: " + (err ? err.message : "unknown"), "error");
+                        return;
+                    }
+                    var pScript = 'KMS.insertKeybindFromFiles("' +
+                        escJS(label) + '","' +
+                        escJS(keyType) + '","' +
+                        escJS(pair.lightPath.replace(/\\/g, "/")) + '","' +
+                        escJS(pair.darkPath.replace(/\\/g, "/")) + '",' +
+                        Number(pair.width) + ',' +
+                        Number(state.keyScale) + ',' +
+                        (state.autoPress ? "true" : "false") + ',"' +
+                        layoutMode + '",' +
+                        Number(state.pressFrames) + ',' +
+                        Number(state.depthPct) + ',' +
+                        (state.addSfx ? "true" : "false") + ')';
+
+                    evalHost(pScript, function (res) {
+                        isBusy = false;
+                        if (res.ok) {
+                            pushRecentKey(label, keyType);
+                            var typeTag = keyType === "space" ? "Space" : (keyType === "wide" ? "Wide" : "Normal");
+                            setStatus("✓ " + res.layerName + " (" + typeTag + ")", "ok");
+                        } else {
+                            setStatus(res.error || "Failed to insert key.", "error");
+                        }
+                    });
+                });
+            });
+            return;
+        }
+
         var script = 'KMS.insertKeybind("' +
             escJS(label) + '","' +
             escJS(keyType) + '",' +

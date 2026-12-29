@@ -3,6 +3,7 @@
     <Extension Id="com.keybindmouse.studio.panel">
         <HostList>
             <Host Name="AEFT" Port="8094" />
+            <Host Name="PPRO" Port="8095" />
         </HostList>
     </Extension>
 </ExtensionList>

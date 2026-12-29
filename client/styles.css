@@ -1,3 +1,10 @@
+@font-face {
+    font-family: "VALVE Pulp Bold";
+    src: url("../assets/fonts/valvepulp-bold.ttf") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+}
+
 :root {
     --bg: #1b1b1b;
     --header: #161616;

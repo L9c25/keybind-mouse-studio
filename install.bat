@@ -11,7 +11,7 @@ if exist "%~dp0plugin\CSXS\manifest.xml" (
 )
 
 echo ========================================================
-echo   Keybind ^& Mouse Studio - After Effects Installer
+echo   Keybind ^& Mouse Studio - AE ^& Premiere Pro Installer
 echo ========================================================
 echo.
 echo [1/3] Installing extension files...
@@ -37,7 +37,7 @@ if exist "%DEST%\CSXS\manifest.xml" (
     echo      Location: %DEST%
     echo.
     echo Next steps:
-    echo   1. Restart Adobe After Effects.
+    echo   1. Restart Adobe After Effects and/or Premiere Pro.
     echo   2. Open: Window ^> Extensions ^> Keybind ^& Mouse Studio
     echo.
 ) else (

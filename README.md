@@ -1,6 +1,6 @@
-# Keybind & Mouse Studio for Adobe After Effects
+# Keybind & Mouse Studio for Adobe After Effects & Premiere Pro
 
-A fast, lightweight CEP extension for **Adobe After Effects** (CC 2020 – 2027+) that lets you drop animated **Keyboard Keybinds** and **Mouse Click / Scroll** overlays straight onto your timeline in a single click — complete with live keyboard listening, press animations, hold extension, alternating mechanical click SFX, and built-in 1-click auto-updates.
+A fast, lightweight unified CEP extension for **Adobe After Effects** (CC 2020 – 2027+) **and Adobe Premiere Pro** (CC 2020 – 2027+) that lets you drop animated **Keyboard Keybinds** and **Mouse Click / Scroll** overlays straight onto your timeline in a single click — complete with live keyboard listening, press animations, hold extension, alternating mechanical click SFX, automatic `<project>/assets/` bundling for Dropbox/team sharing, and built-in 1-click auto-updates.
 
 ---
 
@@ -36,13 +36,13 @@ A fast, lightweight CEP extension for **Adobe After Effects** (CC 2020 – 2027+
 
 ---
 
-## Installation (Windows)
+## Installation (Windows — After Effects & Premiere Pro)
 
 1. Go to the [**Releases**](https://github.com/L9c25/keybind-mouse-studio/releases/latest) page and download **`Keybind-Mouse-Studio-vX.Y.Z.zip`**.
 2. **Extract** the entire ZIP file to a folder on your PC.
 3. Double-click **`install.bat`**.
-   - This installs the extension to `%APPDATA%\Adobe\CEP\extensions\com.keybindmouse.studio` and enables Adobe CEP `PlayerDebugMode`.
-4. **Restart Adobe After Effects**.
+   - This installs the unified extension once to `%APPDATA%\Adobe\CEP\extensions\com.keybindmouse.studio` (for **both** After Effects and Premiere Pro!) and enables Adobe CEP `PlayerDebugMode`.
+4. **Restart Adobe After Effects and/or Premiere Pro**.
 5. Open the panel via **`Window > Extensions > Keybind & Mouse Studio`** and dock it anywhere in your workspace.
 
 > **Note:** Make sure the **VALVE Pulp Bold** font is installed if you want the exact original Deadlock keycap typography (After Effects will fall back to a default font otherwise).
