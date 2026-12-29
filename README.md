@@ -30,9 +30,9 @@ A fast, lightweight CEP extension for **Adobe After Effects** (CC 2020 – 2027+
 - **Smart Parenting**: Pressed states, Click FX, and Scroll Arrows are parented directly to the Mouse layer with scale compensation — move or resize the mouse anywhere and everything stays locked together.
 - **Repeat & Extend**: Trigger additional clicks/scrolls or extend Left/Right Click holds right at the playhead.
 
-### Built-in Auto-Updates
-- Automatically checks GitHub Releases on startup (or manually via **Settings → Check for updates**).
-- When a new version is published, an **Update** banner appears at the top of the panel — click **Update** to download, install, and reload live inside After Effects.
+### Built-in Team Sharing & Auto-Updates
+- **Project-Local `assets/` Bundling (Dropbox / Team Ready)**: Whenever your `.aep` is saved, the plugin automatically copies every used Keycap PNG, Mouse PNG, and Click WAV into an `assets/` folder right next to your `.aep` file and links from there — so teammates can open your project with **zero Missing Footage**, even without the plugin installed! Use **Settings → Sync assets** anytime to migrate or repair older projects in 1 click.
+- **Auto-Updates**: Automatically checks GitHub Releases on startup (or manually via **Settings → Check updates**). When a new version is published, an **Update** banner appears at the top of the panel — click **Update** to download, install, and reload live inside After Effects.
 
 ---
 

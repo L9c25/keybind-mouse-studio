@@ -38,6 +38,7 @@
     var optDepth = document.getElementById("opt-depth");
     var valDepth = document.getElementById("val-depth");
     var btnResetSettings = document.getElementById("btn-reset-settings");
+    var btnSyncAssets = document.getElementById("btn-sync-assets");
 
     var btnListen = document.getElementById("btn-listen");
     var listenTitle = document.getElementById("listen-title");
@@ -478,6 +479,22 @@
         syncControlsFromState();
         setStatus("Defaults restored", "ok");
     });
+
+    if (btnSyncAssets) {
+        btnSyncAssets.addEventListener("click", function () {
+            if (isBusy) return;
+            isBusy = true;
+            setStatus("Syncing assets to project folder...", "busy");
+            evalHost("KMS.syncAssetsToProject()", function (res) {
+                isBusy = false;
+                if (res.ok) {
+                    setStatus("✓ Synced to ./assets (" + res.syncedFiles + " files, " + res.healedComps + " fixed)", "ok");
+                } else {
+                    setStatus(res.error || "Failed to sync assets.", "error");
+                }
+            });
+        });
+    }
 
     // Listen button
     btnListen.addEventListener("click", function () {

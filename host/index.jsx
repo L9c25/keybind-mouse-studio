@@ -268,21 +268,56 @@ var KMS = (function () {
         return !foundVisual;
     }
 
-    // Directly imports a PNG from THIS machine's plugin install folder (auto-relinks if moved!)
+    // -------------------------------------------------------------------------
+    // Project-Local Assets Duplication (<ProjectRoot>/assets/)
+    // Ensures any teammate opening the .aep (e.g. via Dropbox) has 0 Missing Footage
+    // -------------------------------------------------------------------------
+    function getProjectAssetsFolder() {
+        try {
+            if (app.project && app.project.file && app.project.file.parent) {
+                var projAssets = new Folder(app.project.file.parent.fsName + "/assets");
+                if (!projAssets.exists) {
+                    projAssets.create();
+                }
+                if (projAssets.exists) return projAssets;
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function mirrorFileToProjectAssets(srcFile) {
+        if (!srcFile || !srcFile.exists) return srcFile;
+        var projAssets = getProjectAssetsFolder();
+        if (!projAssets) return srcFile; // Unsaved project fallback: use extension folder until saved
+        var destFile = new File(projAssets.fsName + "/" + srcFile.name);
+        if (!destFile.exists || destFile.length !== srcFile.length) {
+            try {
+                srcFile.copy(destFile);
+            } catch (e) {}
+        }
+        return destFile.exists ? destFile : srcFile;
+    }
+
+    function sameFilePath(f1, f2) {
+        if (!f1 || !f2) return false;
+        return cleanPath(f1.fsName).toLowerCase() === cleanPath(f2.fsName).toLowerCase();
+    }
+
+    // Copies PNG into <ProjectRoot>/assets/ (if project is saved) and imports/relinks from there
     function ensurePngAsset(pngFileName) {
         var assetsDir = getAssetsDir();
-        var pngFile = new File(assetsDir + "/png/" + pngFileName);
-        if (!pngFile.exists) {
-            throw new Error("Keycap/Mouse asset not found: " + pngFile.fsName + ". Please reinstall Keybind & Mouse Studio.");
+        var srcPngFile = new File(assetsDir + "/png/" + pngFileName);
+        if (!srcPngFile.exists) {
+            throw new Error("Keycap/Mouse asset not found: " + srcPngFile.fsName + ". Please reinstall Keybind & Mouse Studio.");
         }
+        var targetFile = mirrorFileToProjectAssets(srcPngFile);
 
         var assetsFolder = getStudioFolder(ASSETS_FOLDER_NAME);
-        // Check if already imported in project
         for (var i = 1; i <= app.project.numItems; i++) {
             var it = app.project.item(i);
             if ((it instanceof FootageItem) && (it.mainSource instanceof FileSource) && it.name === pngFileName) {
-                if (it.footageMissing) {
-                    try { it.replace(pngFile); } catch (e) {}
+                if (it.footageMissing || !sameFilePath(it.file, targetFile)) {
+                    try { it.replace(targetFile); } catch (e) {}
                 }
                 if (!it.footageMissing) {
                     return it;
@@ -290,9 +325,8 @@ var KMS = (function () {
             }
         }
 
-        // Import fresh directly from local plugin install directory
         var prevComp = getActiveComp();
-        var io = new ImportOptions(pngFile);
+        var io = new ImportOptions(targetFile);
         io.importAs = ImportAsType.FOOTAGE;
         var item = app.project.importFile(io);
         item.name = pngFileName;
@@ -306,23 +340,24 @@ var KMS = (function () {
 
     function ensureSfxItem(index) {
         var fileName = SFX_FILES[index % SFX_FILES.length];
-        var sfxFile = new File(getAssetsDir() + "/" + fileName);
-        if (!sfxFile.exists) {
-            sfxFile = new File(getAssetsDir() + "/Keyboard Press SFX.mp3");
-            if (!sfxFile.exists) return null;
-            fileName = sfxFile.name;
+        var srcSfxFile = new File(getAssetsDir() + "/" + fileName);
+        if (!srcSfxFile.exists) {
+            srcSfxFile = new File(getAssetsDir() + "/Keyboard Press SFX.mp3");
+            if (!srcSfxFile.exists) return null;
+            fileName = srcSfxFile.name;
         }
+        var targetFile = mirrorFileToProjectAssets(srcSfxFile);
 
         var existing = findFootageByName(fileName);
         if (existing) {
-            if (existing.footageMissing) {
-                try { existing.replace(sfxFile); } catch (e) {}
+            if (existing.footageMissing || !sameFilePath(existing.file, targetFile)) {
+                try { existing.replace(targetFile); } catch (e) {}
             }
             if (!existing.footageMissing) return existing;
         }
 
         var prevComp = getActiveComp();
-        var io = new ImportOptions(sfxFile);
+        var io = new ImportOptions(targetFile);
         var item = app.project.importFile(io);
         item.parentFolder = getStudioFolder(SFX_FOLDER_NAME);
         try { item.selected = false; } catch (e2) {}
@@ -1306,6 +1341,94 @@ var KMS = (function () {
         });
     }
 
+    function syncAssetsToProject() {
+        var projAssets = getProjectAssetsFolder();
+        if (!projAssets) {
+            return fail("Save your After Effects project (.aep) first so the plugin can create the 'assets' folder next to it.");
+        }
+
+        app.beginUndoGroup("Keybind Studio: Sync Assets to Project");
+        try {
+            var assetsDir = getAssetsDir();
+            var healedComps = 0;
+            var syncedFiles = 0;
+
+            // 1. Heal any legacy PSD-based Keybind comps in the project -> swap to project-local PNGs
+            var keyComps = [];
+            for (var i = 1; i <= app.project.numItems; i++) {
+                var it = app.project.item(i);
+                if ((it instanceof CompItem) && it.name.indexOf("Keybind - ") === 0) {
+                    keyComps.push(it);
+                }
+            }
+            for (var k = 0; k < keyComps.length; k++) {
+                var kc = keyComps[k];
+                // Check if this key comp uses legacy PSD precomps or missing footage
+                var usesLegacy = compHasMissingOrBrokenKeycap(kc);
+                if (!usesLegacy) {
+                    for (var l = 1; l <= kc.numLayers; l++) {
+                        var s = kc.layer(l).source;
+                        if (s && (s instanceof CompItem) && s.name.indexOf("SC - Deadlock") !== -1) {
+                            usesLegacy = true;
+                            break;
+                        }
+                    }
+                }
+                if (usesLegacy) {
+                    var isDark = kc.name.indexOf(" Dark") !== -1;
+                    var keyType = detectKeyTypeFromComp(kc);
+                    var lbl = kc.name.replace(/^Keybind - /, "").replace(/ Dark$/, "");
+                    rebuildExistingCompWithPng(kc, lbl, keyType, isDark);
+                    healedComps++;
+                }
+            }
+
+            // 2. Relink ALL studio PNGs & WAVs in the project to <ProjectRoot>/assets/
+            for (var f = 1; f <= app.project.numItems; f++) {
+                var fi = app.project.item(f);
+                if ((fi instanceof FootageItem) && (fi.mainSource instanceof FileSource)) {
+                    var fname = fi.name;
+                    var srcCandidate = null;
+                    if (fname && fname.toLowerCase().indexOf(".png") !== -1) {
+                        var pFile = new File(assetsDir + "/png/" + fname);
+                        if (pFile.exists) srcCandidate = pFile;
+                    } else if (fname && (fname.toLowerCase().indexOf(".wav") !== -1 || fname.toLowerCase().indexOf(".mp3") !== -1)) {
+                        var aFile = new File(assetsDir + "/" + fname);
+                        if (aFile.exists) srcCandidate = aFile;
+                    }
+                    if (srcCandidate) {
+                        var localCopy = mirrorFileToProjectAssets(srcCandidate);
+                        if (fi.footageMissing || !sameFilePath(fi.file, localCopy)) {
+                            try {
+                                fi.replace(localCopy);
+                                syncedFiles++;
+                            } catch (eRep) {}
+                        }
+                    }
+                }
+            }
+
+            // 3. Remove legacy Templates folder if it contains broken PSD items
+            var studioRoot = findFolderIn(app.project.rootFolder, ROOT_FOLDER_NAME);
+            if (studioRoot) {
+                var oldTpl = findFolderIn(studioRoot, "Templates");
+                if (oldTpl) {
+                    try { oldTpl.remove(); } catch (eRem) {}
+                }
+            }
+
+            app.endUndoGroup();
+            return ok({
+                assetsPath: cleanPath(projAssets.fsName),
+                healedComps: healedComps,
+                syncedFiles: syncedFiles
+            });
+        } catch (err) {
+            app.endUndoGroup();
+            return fail(err.toString() + " (line " + err.line + ")");
+        }
+    }
+
     return {
         setExtensionPath: setExtensionPath,
         insertKeybind: insertKeybind,
@@ -1313,6 +1436,7 @@ var KMS = (function () {
         extendHoldSelected: extendHoldSelected,
         clearPressAnimation: clearPressAnimation,
         importMousePreset: importMousePreset,
+        syncAssetsToProject: syncAssetsToProject,
         getContextStatus: getContextStatus
     };
 })();
