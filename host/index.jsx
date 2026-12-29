@@ -1383,6 +1383,41 @@ var KMS = (function () {
                 }
             }
 
+            // 1b. Heal any legacy PSD-based Mouse precomps from v1.0.0 -> swap to project-local PNGs
+            var legacyMouseMap = {
+                "Left Click | Click FX":  MOUSE_PNGS.left_fx,
+                "Left Click | Pressed":   MOUSE_PNGS.left_pressed,
+                "Right Click | Click FX": MOUSE_PNGS.right_fx,
+                "Right Click | Mouse":    MOUSE_PNGS.base,
+                "Right Click | Pressed":  MOUSE_PNGS.right_pressed,
+                "Wheel Click | Click FX": MOUSE_PNGS.wheel_fx,
+                "Wheel Click | Mouse":    MOUSE_PNGS.wheel_mouse,
+                "Scroll | Arrows 2":      MOUSE_PNGS.scroll_arrows,
+                "Scroll | Mouse":         MOUSE_PNGS.scroll_mouse
+            };
+            var mouseComps = [];
+            for (var mi = 1; mi <= app.project.numItems; mi++) {
+                var mit = app.project.item(mi);
+                if ((mit instanceof CompItem) && legacyMouseMap.hasOwnProperty(mit.name)) {
+                    mouseComps.push(mit);
+                }
+            }
+            for (var mcIdx = 0; mcIdx < mouseComps.length; mcIdx++) {
+                var mc = mouseComps[mcIdx];
+                var pngFileName = legacyMouseMap[mc.name];
+                var mPngItem = ensurePngAsset(pngFileName);
+                mc.duration = Math.max(mc.duration, 600.0);
+                for (var ml = mc.numLayers; ml >= 1; ml--) {
+                    mc.layer(ml).remove();
+                }
+                var newMLay = mc.layers.add(mPngItem);
+                newMLay.name = mc.name;
+                newMLay.startTime = 0;
+                newMLay.inPoint = 0;
+                newMLay.outPoint = mc.duration;
+                healedComps++;
+            }
+
             // 2. Relink ALL studio PNGs & WAVs in the project to <ProjectRoot>/assets/
             for (var f = 1; f <= app.project.numItems; f++) {
                 var fi = app.project.item(f);
@@ -1408,12 +1443,21 @@ var KMS = (function () {
                 }
             }
 
-            // 3. Remove legacy Templates folder if it contains broken PSD items
+            // 3. Clean up unused legacy PSD footage & old Templates folder
             var studioRoot = findFolderIn(app.project.rootFolder, ROOT_FOLDER_NAME);
             if (studioRoot) {
                 var oldTpl = findFolderIn(studioRoot, "Templates");
                 if (oldTpl) {
                     try { oldTpl.remove(); } catch (eRem) {}
+                }
+            }
+            for (var u = app.project.numItems; u >= 1; u--) {
+                var ui = app.project.item(u);
+                if (ui instanceof FootageItem) {
+                    var un = String(ui.name || "");
+                    if ((un.indexOf("SC - Deadlock - Keybinds Deliverable.psd") !== -1 || un.indexOf("SC - Deadlock - Mouse Keybinds.psd") !== -1) && ui.usedIn.length === 0) {
+                        try { ui.remove(); } catch (eU) {}
+                    }
                 }
             }
 

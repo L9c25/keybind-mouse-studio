@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ExtensionManifest Version="7.0"
     ExtensionBundleId="com.keybindmouse.studio"
-    ExtensionBundleVersion="1.0.3"
+    ExtensionBundleVersion="1.0.4"
     ExtensionBundleName="Keybind &amp; Mouse Studio"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 
     <ExtensionList>
-        <Extension Id="com.keybindmouse.studio.panel" Version="1.0.3" />
+        <Extension Id="com.keybindmouse.studio.panel" Version="1.0.4" />
     </ExtensionList>
 
     <ExecutionEnvironment>
